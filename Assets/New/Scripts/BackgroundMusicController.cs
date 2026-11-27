@@ -12,9 +12,12 @@ namespace WorldOfThePack.Audio
         [SerializeField, Range(0f, 1f)] private float _volume = 0.55f;
 
         public const string PrefsKey = "MusicEnabled";
+        public const string VolumePrefsKey = "MusicVolume";
         public bool IsMusicEnabled { get; private set; } = true;
+        public float Volume { get; private set; } = 0.55f;
 
         public event System.Action<bool> OnMusicToggled;
+        public event System.Action<float> OnVolumeChanged;
 
         private void Awake()
         {
@@ -41,22 +44,52 @@ namespace WorldOfThePack.Audio
                 _musicClip = Resources.Load<AudioClip>("Music_Peaceful_Violin_Loop");
             }
 
+            Volume = PlayerPrefs.GetFloat(VolumePrefsKey, _volume);
+            IsMusicEnabled = PlayerPrefs.GetInt(PrefsKey, 1) == 1;
+
             _audioSource.clip = _musicClip;
             _audioSource.loop = true;
-            _audioSource.playOnAwake = false;
+            _audioSource.playOnAwake = true;
             _audioSource.spatialBlend = 0f;
-            _audioSource.volume = _volume;
-            _audioSource.ignoreListenerPause = true; // Music continues playing when game is paused
+            _audioSource.volume = Volume;
+            _audioSource.mute = !IsMusicEnabled || Volume <= 0.001f;
+            _audioSource.ignoreListenerPause = true; // Music continues playing softly when game is paused
 
-            IsMusicEnabled = PlayerPrefs.GetInt(PrefsKey, 1) == 1;
+            if (IsMusicEnabled && Volume > 0.001f && _audioSource.clip != null && !_audioSource.isPlaying)
+            {
+                _audioSource.Play();
+            }
         }
 
         private void Start()
         {
-            if (IsMusicEnabled && _audioSource != null && _audioSource.clip != null)
+            if (IsMusicEnabled && Volume > 0.001f && _audioSource != null && _audioSource.clip != null)
             {
                 _audioSource.Play();
             }
+        }
+
+        public void SetVolume(float volume)
+        {
+            Volume = Mathf.Clamp01(volume);
+            PlayerPrefs.SetFloat(VolumePrefsKey, Volume);
+            PlayerPrefs.Save();
+
+            if (_audioSource != null)
+            {
+                _audioSource.volume = Volume;
+                if (Volume <= 0.001f)
+                {
+                    _audioSource.mute = true;
+                }
+                else if (IsMusicEnabled)
+                {
+                    _audioSource.mute = false;
+                    if (!_audioSource.isPlaying) _audioSource.Play();
+                }
+            }
+
+            OnVolumeChanged?.Invoke(Volume);
         }
 
         public void SetMusicEnabled(bool enabled)
@@ -67,10 +100,10 @@ namespace WorldOfThePack.Audio
 
             if (_audioSource != null)
             {
-                if (enabled)
+                if (enabled && Volume > 0.001f)
                 {
-                    if (!_audioSource.isPlaying) _audioSource.Play();
                     _audioSource.mute = false;
+                    if (!_audioSource.isPlaying) _audioSource.Play();
                 }
                 else
                 {
